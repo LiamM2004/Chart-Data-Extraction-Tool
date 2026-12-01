@@ -287,28 +287,34 @@ def _points_along(trace: np.ndarray, colour: str, number: int, axes: Axes) -> li
 
     points = []
     for category in axes.categories:
-        row = _row_at(trace, category.x, corners, snap_within)
+        read = _read_at(trace, category.x, corners, snap_within)
+        column, row = (category.x, None) if read is None else read
         value = None if row is None or axes.scale is None else round(axes.scale.value(row), 2)
-        points.append(LinePoint(number, category.text, int(category.x),
+        points.append(LinePoint(number, category.text, int(column),
                                 None if row is None else int(round(row)), value, colour))
     return points
 
 
-def _row_at(trace: np.ndarray, column: int, corners: np.ndarray, snap_within: float) -> float | None:
-    """The row the line runs along above this column, or None if the line doesn't reach it.
+def _read_at(trace: np.ndarray, column: int, corners: np.ndarray,
+             snap_within: float) -> tuple[int, float] | None:
+    """Where the line was read for this category, as (column, row), or None if it doesn't reach.
 
     A point is read at the nearest corner of the line when there is one close by, because that
     is where the pen actually marked the reading. Sampling at the label's centre instead would
     read partway along a segment whenever the writing is slanted, which on the sample photos it
     usually is, and would miss the first and last readings altogether when the label sits a few
     pixels beyond the end of the line.
+
+    The column is returned along with the row because they have to agree: reporting the row
+    found at a corner against the column of the label puts the point off the line wherever the
+    two differ and the line is steep.
     """
     near = corners[np.abs(corners - column) <= snap_within] if len(corners) else corners
     if len(near):
         column = int(near[np.abs(near - column).argmin()])
     if not 0 <= column < len(trace) or np.isnan(trace[column]):
         return None
-    return float(trace[column])
+    return column, float(trace[column])
 
 
 def _corners(trace: np.ndarray, straightness: float = 0.02) -> np.ndarray:

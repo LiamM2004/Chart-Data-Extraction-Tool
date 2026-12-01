@@ -18,8 +18,8 @@ import cv2
 import numpy as np
 
 from chartx.detection import line_graph
-from chartx.detection.axes import Axes, Category, ValueScale
-from chartx.detection.line_graph import detect_line_graph
+from chartx.detection.axes import Axes, Category, ValueScale, find_axes
+from chartx.detection.line_graph import _plot_ink, detect_line_graph
 from chartx.main import preprocess
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "line_charts.json"
@@ -182,6 +182,27 @@ class SamplePhotoTests(unittest.TestCase):
             if photo is None:
                 raise unittest.SkipTest(f"{chart['photo']} is missing from sample-images/")
             cls.extracted[chart["photo"]] = detect_line_graph(preprocess(photo))
+
+    def test_every_point_sits_on_the_line_it_was_read_from(self):
+        """A point's x and y have to describe the same place.
+
+        The row is taken at the nearest bend of the line rather than under the middle of the
+        label, because the writing is slanted. Reporting that row against the label's column
+        instead of the bend's put the point beside the line wherever the two differed and the
+        line was steep - furthest out at the last reading, which has no bend after it.
+        """
+        for chart in self.fixtures["charts"]:
+            photo = cv2.imread(str(SAMPLES / chart["photo"]))
+            image = preprocess(photo)
+            ink = _plot_ink(image, find_axes(image))
+            for point in self.extracted[chart["photo"]]:
+                if point.y is None:
+                    continue
+                with self.subTest(photo=chart["photo"], category=point.category):
+                    near = ink[max(0, point.y - 6):point.y + 7, max(0, point.x - 2):point.x + 3]
+                    self.assertTrue(near.any(),
+                                    f"no ink where {point.category} was reported, "
+                                    f"at column {point.x} row {point.y}")
 
     def lines_of(self, chart):
         """The extracted points of one chart, grouped by line number."""
