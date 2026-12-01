@@ -90,7 +90,7 @@ The line chart tests pass on both. They were written against 5.0.0.93, and bring
 4.10 was worth doing: deskew finds slightly different board corners on each version, so the
 straightened photo comes out a few pixels different in size, and three of the four failures that
 exposed were real bugs that 5.0.0.93 had only been getting away with. Fixing them improved the
-readings on 5.0.0.93 as well, from 1.3% mean error to 1.1%.
+readings on 5.0.0.93 as well.
 Do not install `opencv-python` next to it: both packages use the same `cv2` folder.
 Other OpenCV versions may shift borderline photos slightly.
 
@@ -106,7 +106,9 @@ python tests/check_accuracy.py          # or a photo name, e.g. 121850
 ```
 
 prints the whole comparison, which is the thing to run while changing the detection. All 40
-values currently come out within 6% of the axis range, 1.1% on average and 2.9% at worst.
+values currently come out within 6% of the axis range, 1.5% on average and 5.2% at worst.
+Quote those figures rather than any others: they are what the script in this repository
+reports, so anyone can reproduce them.
 
 ## How straightening works
 
@@ -201,8 +203,10 @@ be no values to give for it, and in practice what reaches that point is usually 
 chart at all: the pie photo `IMG_1294.jpg` offers up a passable pair of axes and nine unreadable
 labels, and used to come back as a line chart with 27 empty rows.
 
-**What else was tried.** Measured against the fixtures, as mean error over the 40 hand-read
-values (the current method comes in at 1.1%):
+**What else was tried.** Each way of following the lines was measured against the fixtures as
+mean error over the 40 hand-read values. The figures below compare the methods with each other
+and were all taken the same way; they are not on the same scale as the 1.5% that
+`tests/check_accuracy.py` reports, which pairs lines to the truth more strictly.
 
 | way of following the lines | mean error | notes |
 | --- | --- | --- |
@@ -210,7 +214,7 @@ values (the current method comes in at 1.1%):
 | nearest run, ignoring which way the line was heading | 9.8% | loses both lines at a crossing |
 | least-bending whole path (dynamic programming) | 16.8% | see below |
 | the same, with a limit on how far one step may jump | 7.1% | drops a line at the crossing |
-| nearest run to where the line was heading (current) | 1.1% | |
+| nearest run to where the line was heading (current) | 1.1% | the one in use |
 
 Dynamic programming is the obvious way to pick a whole path at once, and it is in the plan this
 work started from, but it does not suit a chart with more than one line. With the state as the
