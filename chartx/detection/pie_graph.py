@@ -66,8 +66,6 @@ CHROMA_MIN = 15           # "coloured": max - min of B, G, R (averaged over FLAT
                           # IMG_1294 (cleaned): pale fills 25-34, black text <= 9, board 0. HSV saturation does
                           # not work: it is high for dark pixels, so black text looked coloured
 FLAT_BLUR = 15            # px: median blur that turns a hatched fill into one flat colour
-FILL_MIN = 0.01           # a coloured area must be at least this share of the image. The fills of a pie touch,
-                          # so they are one big area (IMG_1294: 5.8 %); colour noise in scans (pie_11, pie_19) <= 0.22 %
 HUE_BIN = 30              # fills are told apart by hue in bins of this size (hue 0-179, so 6 bins).
                           # IMG_1294: blue 108-111, green 77-84, pink 164-173. A red near 0/179 would be split
 
@@ -116,23 +114,17 @@ def _colour_to_lines(image):
     # 1. the coloured pixels: the biggest minus the smallest of B, G, R is high (grey, black and
     #    white get about 0). Averaging first bridges the white gaps between the hatching strokes
     chroma = cv2.blur(image.max(axis=2) - image.min(axis=2), (FLAT_BLUR, FLAT_BLUR))
-    coloured = (chroma > CHROMA_MIN).astype(np.uint8)
-
-    # 2. keep only the big coloured areas: small spots are colour noise of a scan
-    _, blobs, stats, _ = cv2.connectedComponentsWithStats(coloured)
-    big = stats[:, cv2.CC_STAT_AREA] >= FILL_MIN * coloured.size
-    big[0] = False                                        # blob 0 is the background
-    coloured = big[blobs]                                 # True/False per pixel
+    coloured = chroma > CHROMA_MIN
     if not coloured.any():
         return image                                      # no coloured sectors: nothing to do
 
-    # 3. one label per fill: the hue (0-179) in bins of HUE_BIN -> 1, 2, ... 6, and 0 = not coloured.
+    # 2. one label per fill: the hue (0-179) in bins of HUE_BIN -> 1, 2, ... 6, and 0 = not coloured.
     #    The first median blur flattens the hatching (the hue is the same in the light and dark
     #    streaks), the second one gives single pixels the label around them
     hue = cv2.cvtColor(cv2.medianBlur(image, FLAT_BLUR), cv2.COLOR_BGR2HSV)[:, :, 0]
     labels = cv2.medianBlur(np.where(coloured, hue // HUE_BIN + 1, 0).astype(np.uint8), FLAT_BLUR)
 
-    # 4. a black ink drawing: fills white, dividers black. A divider is where the label changes:
+    # 3. a black ink drawing: fills white, dividers black. A divider is where the label changes:
     #    the morphological gradient (biggest - smallest label in a 5x5 window) is not 0 there.
     #    Black ink (the rim, the text) is not coloured, so it stays as it is
     out = image.copy()
