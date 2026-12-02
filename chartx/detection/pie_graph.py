@@ -3,9 +3,11 @@
 Finds the sector dividers with the ReVision unroll (Savva et al. 2011) and reads the labels
 and percentages inside every sector with PaddleOCR. The steps:
 
-0. coloured sectors -> line drawing: a pie with coloured fills has no drawn dividers, so every
+0a. OCR: PaddleOCR reads the text first, on the image as it comes in. Step 0b paints coloured fills
+   white, and the text on them with it, so OCR after it would read almost nothing on a colour pie
+0b. coloured sectors -> line drawing: a pie with coloured fills has no drawn dividers, so every
    fill gets one label by its hue, the fill is painted white and the borders between labels black
-1. text removal: PaddleOCR boxes -> erase the ink inside the boxes, but keep the long straight
+1. text removal: the OCR boxes -> erase the ink inside the boxes, but keep the long straight
    lines and the pie rim. Result: clean ink mask
 2. Hough circle (centre + radius R) on the clean image
 3. ink centre: the point where the dividers meet
@@ -15,7 +17,7 @@ and percentages inside every sector with PaddleOCR. The steps:
    A divider is ink along the whole band -> a high peak
 6. every run of angles above PEAK = one divider, at the middle of the run
 7. sector size = angle between two dividers / 360
-8. the same OCR boxes as in step 1 are used for the labels
+8. the same OCR boxes (step 0a) are used for the labels
 9. one text per sector: every box with its centre inside the circle goes to the sector it lies in.
    The boxes of a sector are read like a page (lines top to bottom, each line left to right)
 10. the percentage is read from the sector text. The OCR values are used only if every sector
@@ -126,7 +128,8 @@ def _colour_to_lines(image):
 
     # 3. a black ink drawing: fills white, dividers black. A divider is where the label changes:
     #    the morphological gradient (biggest - smallest label in a 5x5 window) is not 0 there.
-    #    Black ink (the rim, the text) is not coloured, so it stays as it is
+    #    Black ink on white (the rim, text outside the pie) is not coloured, so it stays as it is.
+    #    Text on a fill is painted white with the fill (that is why OCR runs before this step)
     out = image.copy()
     out[coloured] = 255
     out[cv2.morphologyEx(labels, cv2.MORPH_GRADIENT, np.ones((5, 5), np.uint8)) > 0] = 0
@@ -404,12 +407,14 @@ def find_pie(image):
     scale = WORK_SIZE / max(image.shape[:2])
     image = cv2.resize(image, None, fx=scale, fy=scale,
                        interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
-    # 0. coloured sectors -> line drawing
+    # 0a. OCR first: the next step paints the text on coloured fills white
+    results = _read_text(_paddle(), image)
+
+    # 0b. coloured sectors -> line drawing. It only repaints pixels, so the OCR boxes still fit
     image = _colour_to_lines(image)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
     # 1.-3. text removal, circle and ink centre
-    results = _read_text(_paddle(), image)
     clean = _remove_text(gray, results)   # 255 = ink
     circle = _find_centre(255 - clean, clean)
     if circle is None or circle[1] is None:
